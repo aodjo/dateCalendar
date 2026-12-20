@@ -34,6 +34,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var retiredUntil = 0.0
     private var centerPID: pid_t?
     private var screenID: CGDirectDisplayID?
+    private lazy var guide = AccessSetupController()
     private var preferences: NSWindow?
     private var timer: Timer?
     private var nextTrustCheck = 0.0
@@ -204,6 +205,7 @@ final class App: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         openingScan?.invalidate()
+        guide.stopTracking()
         moved?.restore()
         removeCard(restore: false)
     }
@@ -307,7 +309,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func showPreferences() {
         if preferences == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: Preferences()))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: Preferences(guide: guide)))
             window.styleMask = [.titled, .closable]
             window.title = "DateCalendar"
             window.isReleasedWhenClosed = false
@@ -320,6 +322,7 @@ final class App: NSObject, NSApplicationDelegate {
 }
 
 struct Preferences: View {
+    let guide: AccessSetupController
     private let permissionName = PermissionLabel.name(for: ProcessInfo.processInfo.operatingSystemVersion)
     @State private var status = SMAppService.mainApp.status
     @State private var error: String?
@@ -328,12 +331,12 @@ struct Preferences: View {
         VStack(alignment: .leading, spacing: 16) {
             Text("메뉴 막대의 날짜와 시간을 클릭하면 알림 센터 맨 위에 달력이 표시됩니다.").fixedSize(horizontal: false, vertical: true)
             if !trusted {
-                Text("‘\(permissionName)’에서 DateCalendar를 켜세요.")
+                Text("‘\(permissionName)’에서 DateCalendar를 켜세요. 목록에 없다면 설정 창 아래의 앱 아이콘을 위 목록으로 드래그하세요.")
                     .font(.callout).fixedSize(horizontal: false, vertical: true)
                 Text("이미 켜져 있는데도 이 안내가 보이면 기존 항목을 − 버튼으로 제거하고 현재 앱을 다시 추가하세요.")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Button("설정하기") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+                    error = guide.present() ? nil : "시스템 설정을 열 수 없습니다."
                 }
                 .buttonStyle(.borderedProminent)
             } else {
