@@ -15,6 +15,19 @@ open /Applications/DateCalendar.app
 
 직접 설치하려면 [최신 릴리스](https://github.com/aodjo/dateCalendar/releases/latest)에서 `DateCalendar-macOS.zip`을 내려받아 압축을 풀고 앱을 응용 프로그램 폴더로 옮기세요.
 
+## 업데이트
+
+앱을 실행할 때와 실행 중 12시간마다 GitHub에서 최신 정식 릴리스를 확인합니다. 설치된 버전보다 새 버전이 있고 macOS용 ZIP이 올라오면 변경 내용을 팝업으로 보여줍니다. 같은 버전은 24시간 동안 자동으로 다시 알리지 않습니다. 설정에서 **업데이트 확인**을 누르면 언제든 다시 확인할 수 있습니다.
+
+업데이트는 직접 설치합니다. Homebrew를 사용한다면 DateCalendar를 종료하고 다음 명령을 실행하세요.
+
+```sh
+brew upgrade --cask aodjo/tap/datecalendar
+open /Applications/DateCalendar.app
+```
+
+직접 설치했다면 팝업에서 **GitHub 릴리스 열기**를 누르고 새 ZIP을 받아 앱을 교체하세요.
+
 ## 소스에서 빌드
 
 ```sh
