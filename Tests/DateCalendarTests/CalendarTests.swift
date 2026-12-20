@@ -109,3 +109,47 @@ import Foundation
         #expect(close.pressed == nil)
     }
 }
+
+@Test func threeClicksPerSecondIgnoreCancelledWindows() {
+    var clock = ClockInput()
+    clock.press(at: 0)
+    #expect(clock.visible(at: 0.08) == .immediate)
+    for i in 1...12 {
+        let t = Double(i) / 3
+        clock.press(at: t)
+        #expect(clock.visible(at: t + 0.01) == .wait)
+        #expect(clock.visible(at: t + 0.33) == .wait)
+        clock.missing(at: t + 0.331)
+    }
+    #expect(clock.visible(at: 4.5) == .wait)
+    #expect(clock.visible(at: 4.85) == .confirm)
+    clock.confirmed()
+    #expect(clock.visible(at: 5) == .immediate)
+}
+
+@Test func closingAfterRapidInputNeverReplaysAWindow() {
+    var clock = ClockInput()
+    clock.press(at: 1)
+    clock.press(at: 1.33)
+    #expect(clock.visible(at: 1.6) == .wait)
+    clock.missing(at: 1.8)
+    #expect(clock.visible(at: 1.9) == .wait)
+    clock.missing(at: 2.1)
+    clock.press(at: 3)
+    #expect(clock.visible(at: 3.1) == .immediate)
+}
+
+@Test func rapidClicksRequireLivePositionBeforeRevealingCalendar() {
+    var clock = ClockInput()
+    clock.press(at: 0)
+    clock.press(at: 0.333)
+    #expect(clock.visible(at: 0.36) == .wait)
+    #expect(clock.visible(at: 0.76) == .confirm)
+    #expect(clock.needsMotionCheck(at: 0.76))
+    clock.press(at: 0.77)
+    #expect(clock.visible(at: 0.78) == .wait)
+    clock.missing(at: 0.88)
+    #expect(clock.visible(at: 1.3) == .wait)
+    #expect(clock.needsMotionCheck(at: 1.4))
+    #expect(!clock.needsMotionCheck(at: 2.1))
+}

@@ -56,3 +56,39 @@ enum PermissionLabel {
         return "손쉬운 사용"
     }
 }
+
+// WindowServer can publish a cancelled opening after the next clock press.
+// Only the system panel that survives a burst may start another calendar.
+struct ClockInput {
+    enum Decision { case immediate, wait, confirm }
+    private var previous: TimeInterval?
+    private(set) var burst = false
+    private var visibleSince: TimeInterval?
+
+    func needsMotionCheck(at time: TimeInterval) -> Bool {
+        burst && time - (visibleSince ?? time) < 0.70
+    }
+
+    mutating func press(at time: TimeInterval) {
+        burst = previous.map { time - $0 < 0.45 } ?? false
+        previous = time
+        visibleSince = nil
+    }
+
+    mutating func missing(at time: TimeInterval) {
+        visibleSince = nil
+        if let previous, time - previous > 1.2 { burst = false }
+    }
+
+    mutating func visible(at time: TimeInterval) -> Decision {
+        guard burst, let previous else { return .immediate }
+        if visibleSince == nil { visibleSince = time }
+        guard time - previous >= 0.40, time - (visibleSince ?? time) >= 0.14 else { return .wait }
+        return .confirm
+    }
+
+    mutating func confirmed() {
+        burst = false
+        visibleSince = nil
+    }
+}

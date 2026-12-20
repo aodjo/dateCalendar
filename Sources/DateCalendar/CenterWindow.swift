@@ -6,6 +6,7 @@ struct CenterWindow: @unchecked Sendable {
         let pid: pid_t
         let display: CGRect
         let announced: AXUIElement?
+        let requireRestingCard: Bool
     }
 
     // Serialize changes, including a cancelled open's rollback, before allowing
@@ -94,6 +95,11 @@ struct CenterWindow: @unchecked Sendable {
             let center = CenterWindow(element: window, origin: display.origin)
             guard let frame = inspect(window), frame.size == display.size else { continue }
             guard frame.origin == center.origin || frame.origin == center.shifted else { continue }
+            if request.requireRestingCard {
+                guard let anchor = center.slideAnchor(),
+                      let x = horizontalPosition(anchor),
+                      abs(x - (display.maxX - Center.panelWidth)) <= 8 else { continue }
+            }
             if frame.origin == center.shifted { return center }
             if frame.origin == center.origin, !Task.isCancelled, center.shift() {
                 if center.position == center.shifted { return center }

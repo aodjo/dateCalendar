@@ -29,6 +29,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var observer: AXObserver?
     private var clickMonitor: Any?
     private var openingScan: Timer?
+    private var clockInput = ClockInput()
     private var announced: AXUIElement?
     private var announcementTime = 0.0
     private var dialog: AXUIElement?
@@ -78,6 +79,14 @@ final class App: NSObject, NSApplicationDelegate {
                 && $0.frame.maxX - mouse.x < 190
         }) else { return }
 
+        clockInput.press(at: time)
+        if clockInput.burst {
+            openingScan?.invalidate()
+            openingScan = nil
+            // Do not let a pending placement, warmup or slide outlive the click.
+            removeCard()
+            return
+        }
         if showing {
             if card.screen == screen { card.slide?.dismissalRequested(at: time) }
             return
@@ -167,6 +176,10 @@ final class App: NSObject, NSApplicationDelegate {
     private func created(_ window: AXUIElement) {
         guard trusted, !showing, !collapsed else { return }
         retiredUntil = 0
+        if clockInput.burst {
+            clockInput.missing(at: ProcessInfo.processInfo.systemUptime)
+            return
+        }
         announced = window
         announcementTime = ProcessInfo.processInfo.systemUptime
         scanForOpening()
@@ -226,6 +239,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
         guard trusted, let centerPID, let (screen, id, shifted) = target() else {
             if screenID != nil { endSession() }
+            clockInput.missing(at: now)
             retiredUntil = 0
             return
         }
@@ -237,9 +251,11 @@ final class App: NSObject, NSApplicationDelegate {
             collapsed = false
         }
         guard !collapsed else { return }
+        let decision = clockInput.visible(at: now)
+        guard decision != .wait else { return }
         let frame = Center.panel(in: screen.frame, visible: screen.visibleFrame)
         if card.frame != frame { card.setFrame(frame, display: true) }
-        if !showing {
+        if !showing && decision == .immediate {
             presentCard(at: now)
         }
         // macOS can reset its frame during entry. Repair only the frame, without
@@ -249,18 +265,29 @@ final class App: NSObject, NSApplicationDelegate {
         let recent = now - announcementTime < 0.5 ? announced : nil
         announced = nil
         let request = CenterWindow.Request(pid: centerPID, display: CGDisplayBounds(id),
-                                           announced: recent)
+                                           announced: recent, requireRestingCard: clockInput.needsMotionCheck(at: now))
         opening = Task { [weak self, placement] in
             let result = await placement.reserve(request)
             guard !Task.isCancelled, let self else { return }
             self.opening = nil
             guard let result else {
+                if request.requireRestingCard { return }
                 self.failures += 1
                 if self.failures >= 4 {
                     self.removeCard()
                     self.collapsed = true
                 }
                 return
+            }
+            if decision == .confirm {
+                // AX has verified the new position. WindowServer may still report
+                // the old bounds for a frame, so only confirm the display here.
+                guard let (_, currentID, _) = self.target(), currentID == id else {
+                    await placement.restore(result)
+                    return
+                }
+                self.clockInput.confirmed()
+                self.presentCard(at: now)
             }
             self.failures = 0
             let initial = self.moved == nil
