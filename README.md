@@ -2,13 +2,28 @@
 
 macOS 26 이상에서 메뉴 막대 시계로 알림 센터를 열면 한국어 월간 달력이 맨 위에 나타납니다. 시스템 알림 센터 창을 312pt 아래로 이동해 첫 알림과 달력이 겹치지 않게 합니다. 알림 텍스트나 캘린더 일정을 읽지 않습니다.
 
-## 설치와 실행
+## Homebrew로 설치
+
+macOS 26 이상에서 Apple Silicon과 Intel Mac을 모두 지원합니다. 개발용 앱을 사용 중이라면 먼저 종료하세요.
+
+```sh
+brew tap aodjo/tap
+brew trust --cask aodjo/tap/datecalendar
+brew install --cask aodjo/tap/datecalendar
+open /Applications/DateCalendar.app
+```
+
+직접 설치하려면 [최신 릴리스](https://github.com/aodjo/dateCalendar/releases/latest)에서 `DateCalendar-macOS.zip`을 내려받아 압축을 풀고 앱을 응용 프로그램 폴더로 옮기세요.
+
+## 소스에서 빌드
 
 ```sh
 swift test
 ./build.sh "$HOME/Applications/DateCalendar.app"
 open "$HOME/Applications/DateCalendar.app"
 ```
+
+## 첫 실행과 권한 설정
 
 1. DateCalendar에서 **설정하기**를 누르세요. macOS 27.0~27.2에서는 ‘기기 제어 및 데이터 접근’, macOS 26에서는 ‘손쉬운 사용’이 열립니다.
 2. 목록에 DateCalendar가 없으면 설정 창 아래 안내 바의 달력 아이콘을 위 목록으로 드래그하세요.
@@ -27,4 +42,3 @@ open "$HOME/Applications/DateCalendar.app"
 - 톱니바퀴 또는 실행 중인 앱을 다시 열어 로그인 시 자동 실행을 설정하거나 앱을 종료합니다.
 
 macOS 27.2.1에서 확인했습니다. macOS가 알림 센터 창의 종류나 위치 변경 지원을 바꾸면 동작하지 않을 수 있습니다. 앱은 위치 이동이 확인된 뒤에만 달력을 표시합니다.
-# dateCalendar
