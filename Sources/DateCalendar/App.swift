@@ -38,6 +38,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var centerPID: pid_t?
     private var screenID: CGDirectDisplayID?
     private lazy var guide = AccessSetupController()
+    private let updates = UpdateController()
     private var preferences: NSWindow?
     private var timer: Timer?
     private var nextTrustCheck = 0.0
@@ -68,6 +69,7 @@ final class App: NSObject, NSApplicationDelegate {
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
         update()
+        updates.start()
     }
 
     private func mouseDown(_ event: NSEvent) {
@@ -383,7 +385,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func showPreferences() {
         if preferences == nil {
-            let window = NSWindow(contentViewController: NSHostingController(rootView: Preferences(guide: guide)))
+            let window = NSWindow(contentViewController: NSHostingController(rootView: Preferences(guide: guide, updates: updates)))
             window.styleMask = [.titled, .closable]
             window.title = "DateCalendar"
             window.isReleasedWhenClosed = false
@@ -397,6 +399,7 @@ final class App: NSObject, NSApplicationDelegate {
 
 struct Preferences: View {
     let guide: AccessSetupController
+    @ObservedObject var updates: UpdateController
     private let permissionName = PermissionLabel.name(for: ProcessInfo.processInfo.operatingSystemVersion)
     @State private var status = SMAppService.mainApp.status
     @State private var error: String?
@@ -431,6 +434,18 @@ struct Preferences: View {
                 Button("시스템 설정에서 로그인 항목 허용") { SMAppService.openSystemSettingsLoginItems() }
             }
             if let error { Text(error).foregroundStyle(.red) }
+            Divider()
+            HStack {
+                Text("버전 \(updates.installed)").foregroundStyle(.secondary)
+                Spacer()
+                Button(updates.checking ? "확인 중…" : "업데이트 확인") {
+                    updates.check(manual: true)
+                }
+                .disabled(updates.checking)
+            }
+            if let message = updates.message {
+                Text(message).font(.callout).foregroundStyle(.secondary)
+            }
             Button("DateCalendar 종료") { NSApp.terminate(nil) }
         }
         .lineLimit(nil)
