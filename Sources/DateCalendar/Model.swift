@@ -37,6 +37,13 @@ enum Center {
         abs(rect.width - display.width) <= 1 && abs(rect.height - display.height) <= 1
     }
 
+    // Leave the clock and the entire notification/widget column to macOS.
+    // A click in a window on a different display also dismisses the center.
+    static func outsideClick(_ point: CGPoint, screen: CGRect, panel: CGRect) -> Bool {
+        guard screen.contains(point) else { return true }
+        return point.x < panel.minX - inset
+    }
+
     static let cardWidth: CGFloat = 344
     static let inset: CGFloat = 16
     static let panelWidth = cardWidth + inset

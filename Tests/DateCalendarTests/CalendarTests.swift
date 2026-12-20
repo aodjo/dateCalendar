@@ -153,3 +153,27 @@ import Foundation
     #expect(clock.needsMotionCheck(at: 1.4))
     #expect(!clock.needsMotionCheck(at: 2.1))
 }
+
+@Test func outsideClicksLeaveCalendarAndNotificationControlsAlone() {
+    let screen = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+    let card = Center.panel(in: screen, visible: CGRect(x: 0, y: 58, width: 1728, height: 1026))
+    func outside(_ x: CGFloat, _ y: CGFloat) -> Bool {
+        Center.outsideClick(CGPoint(x: x, y: y), screen: screen, panel: card)
+    }
+    #expect(outside(670, 532))
+    #expect(outside(-100, 532))
+    #expect(outside(1600, 1350))
+    #expect(!outside(1650, 1100))
+    #expect(!outside(card.midX, card.midY))
+    #expect(!outside(card.midX, card.minY - 60))
+}
+
+@Test func outsideDismissalDoesNotWaitForAnAccessibilitySample() {
+    var dismissal = SlideDismissal()
+    dismissal.press(at: 1, outside: true)
+    let first = dismissal.offset(at: 1.14, current: 0, sample: nil, sampledAt: 0)
+    #expect((first ?? 0) > 0)
+    let second = dismissal.offset(at: 1.23, current: first ?? 0, sample: 0, sampledAt: 1)
+    #expect((second ?? 0) > (first ?? 0))
+    #expect(dismissal.offset(at: 1.55, current: 360, sample: 0, sampledAt: 1.54) == nil)
+}

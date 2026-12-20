@@ -44,10 +44,10 @@ struct SlideDismissal {
     private var startOffset: CGFloat?
     private var delay: TimeInterval = 0.073
 
-    mutating func press(at time: TimeInterval, duringEntry: Bool = false) {
+    mutating func press(at time: TimeInterval, duringEntry: Bool = false, outside: Bool = false) {
         guard pressed == nil else { return }
         pressed = time
-        delay = duringEntry ? 0.025 : 0.073
+        delay = duringEntry ? 0.025 : (outside ? 0.100 : 0.073)
     }
 
     mutating func offset(at time: TimeInterval, current: CGFloat, sample: CGFloat?,
@@ -147,9 +147,9 @@ final class CardSlide {
         target = nil
     }
 
-    func dismissalRequested(at time: TimeInterval) {
+    func dismissalRequested(at time: TimeInterval, outside: Bool = false) {
         guard link != nil, exitStart == nil else { return }
-        dismissal.press(at: time, duringEntry: time - began < 0.35)
+        dismissal.press(at: time, duringEntry: time - began < 0.35, outside: outside)
         lastSample = 0
     }
 

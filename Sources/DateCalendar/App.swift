@@ -28,6 +28,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var showing = false
     private var observer: AXObserver?
     private var clickMonitor: Any?
+    private var localClickMonitor: Any?
     private var openingScan: Timer?
     private var clockInput = ClockInput()
     private var announced: AXUIElement?
@@ -54,6 +55,10 @@ final class App: NSObject, NSApplicationDelegate {
         clickMonitor = NSEvent.addGlobalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
             self?.mouseDown(event)
         }
+        localClickMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+            self?.mouseDown(event)
+            return event
+        }
         let timer = Timer(timeInterval: 0.075, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 if self?.openingScan == nil { self?.update() }
@@ -73,6 +78,11 @@ final class App: NSObject, NSApplicationDelegate {
             mouse = CGPoint(x: point.x, y: primary.frame.maxY - point.y)
         } else {
             mouse = NSEvent.mouseLocation
+        }
+        if showing, !collapsed, let display = card.screen,
+           Center.outsideClick(mouse, screen: display.frame, panel: card.frame) {
+            card.slide?.dismissalRequested(at: time, outside: true)
+            return
         }
         guard let screen = NSScreen.screens.first(where: {
             $0.frame.contains(mouse) && $0.frame.maxY - mouse.y < max(36, $0.safeAreaInsets.top)
@@ -221,6 +231,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        if let localClickMonitor { NSEvent.removeMonitor(localClickMonitor) }
         openingScan?.invalidate()
         guide.stopTracking()
         moved?.restore()
