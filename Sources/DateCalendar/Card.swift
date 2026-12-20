@@ -41,7 +41,7 @@ struct Card: View {
         .padding(.horizontal, 18)
         .frame(width: Center.cardWidth, height: 300)
         .coordinateSpace(name: "card")
-        .background(.regularMaterial, in: .rect(cornerRadius: 24))
+        .glassEffect(.regular, in: .rect(cornerRadius: 24))
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
             model.month = Month(.now)
         }

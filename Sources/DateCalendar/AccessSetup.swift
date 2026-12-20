@@ -196,7 +196,7 @@ struct AccessStrip: View {
         .font(.system(size: 12, weight: .medium))
         .padding(.leading, 7).padding(.trailing, 13)
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+        .glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 }
 
