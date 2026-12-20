@@ -25,6 +25,17 @@ import Foundation
             CGRect(x: 1368, y: 773, width: 360, height: 300))
 }
 
+@Test func fullScreenBannerIsNotAnOpenNotificationCenter() {
+    let display = CGRect(x: 0, y: 0, width: 1728, height: 1117)
+    #expect(Center.matches(display, layer: 23, display: display))
+    typealias Content = CenterWindow.Content
+    #expect(Content(identifier: UUID().uuidString, subrole: "AXNotificationCenterBanner") == .banner)
+    #expect(Content(identifier: "AXNotificationListItems", subrole: "AXNotificationCenterBanner") == .banner)
+    #expect(Content(identifier: nil, subrole: nil) == .unknown)
+    #expect(Content(identifier: "widgets-overlay-view", subrole: nil) == .unknown)
+    #expect(Content(identifier: "AXNotificationListItems", subrole: nil) == .list)
+}
+
 @Test func spacing() {
     for (display, inset, firstAlertTop) in [(CGRect(x: 0, y: 0, width: 1728, height: 1117), 33.0, 44.0),
                                             (CGRect(x: -2498, y: -1440, width: 1920, height: 1080), 30.0, 42.0)] {

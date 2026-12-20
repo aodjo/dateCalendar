@@ -31,7 +31,7 @@ final class App: NSObject, NSApplicationDelegate {
     private var localClickMonitor: Any?
     private var openingScan: Timer?
     private var clockInput = ClockInput()
-    private var announced: AXUIElement?
+    private var announced: Task<CenterWindow.Candidate, Never>?
     private var announcementTime = 0.0
     private var dialog: AXUIElement?
     private var retiredUntil = 0.0
@@ -190,7 +190,8 @@ final class App: NSObject, NSApplicationDelegate {
             clockInput.missing(at: ProcessInfo.processInfo.systemUptime)
             return
         }
-        announced = window
+        let candidate = CenterWindow.Candidate(window)
+        announced = Task.detached(priority: .userInitiated) { candidate.prepared() }
         announcementTime = ProcessInfo.processInfo.systemUptime
         scanForOpening()
         update()
@@ -227,6 +228,15 @@ final class App: NSObject, NSApplicationDelegate {
         // Once the system window has disappeared, never reposition its successor.
         if restore, let moved { Task { await placement.restore(moved) } }
         moved = nil
+    }
+
+    private func bannerDetected() {
+        openingScan?.invalidate()
+        openingScan = nil
+        if showing || card.isVisible { removeCard() }
+        dialog = nil
+        // Keep polling. Opening the center over a banner need not create a window.
+        clockInput.missing(at: ProcessInfo.processInfo.systemUptime)
     }
 
     func applicationWillTerminate(_ notification: Notification) {
@@ -266,31 +276,50 @@ final class App: NSObject, NSApplicationDelegate {
         guard decision != .wait else { return }
         let frame = Center.panel(in: screen.frame, visible: screen.visibleFrame)
         if card.frame != frame { card.setFrame(frame, display: true) }
-        if !showing && decision == .immediate {
-            presentCard(at: now)
+        guard opening == nil else { return }
+        if shifted, let moved {
+            // Closing the list can leave a banner in the same shifted dialog.
+            opening = Task { [weak self, placement] in
+                let banner = await placement.isBanner(moved)
+                guard !Task.isCancelled, let self else { return }
+                self.opening = nil
+                if banner { self.bannerDetected() }
+            }
+            return
         }
         // macOS can reset its frame during entry. Repair only the frame, without
         // replaying the slide, reattaching the event tap or changing the month.
-        guard opening == nil, !shifted || moved == nil else { return }
         if !shifted { card.level = Self.waitingLevel }
         let recent = now - announcementTime < 0.5 ? announced : nil
         announced = nil
-        let request = CenterWindow.Request(pid: centerPID, display: CGDisplayBounds(id),
-                                           announced: recent, requireRestingCard: clockInput.needsMotionCheck(at: now))
+        let requireRestingCard = clockInput.needsMotionCheck(at: now)
         opening = Task { [weak self, placement] in
-            let result = await placement.reserve(request)
+            let candidate = await recent?.value
             guard !Task.isCancelled, let self else { return }
+            let display = CGDisplayBounds(id)
+            if !self.showing, decision == .immediate, candidate?.justVerifiedList(on: display) == true {
+                self.presentCard(at: now)
+            }
+            let request = CenterWindow.Request(pid: centerPID, display: display,
+                                               announced: candidate?.window, requireRestingCard: requireRestingCard)
+            let reservation = await placement.reserve(request)
+            guard !Task.isCancelled else { return }
             self.opening = nil
-            guard let result else {
-                if request.requireRestingCard { return }
+            if case .banner = reservation {
+                self.bannerDetected()
+                return
+            }
+            guard case let .reserved(result) = reservation else {
+                // A window can appear before its list is populated. An unknown
+                // container cannot authorize entry or permanently suppress it.
+                guard self.showing, !request.requireRestingCard else { return }
                 self.failures += 1
                 if self.failures >= 4 {
                     self.removeCard()
-                    self.collapsed = true
                 }
                 return
             }
-            if decision == .confirm {
+            if !self.showing {
                 // AX has verified the new position. WindowServer may still report
                 // the old bounds for a frame, so only confirm the display here.
                 guard let (_, currentID, _) = self.target(), currentID == id else {

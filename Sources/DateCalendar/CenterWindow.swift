@@ -2,6 +2,50 @@ import AppKit
 
 // The AX references are immutable handles. AppKit windows stay on the main actor.
 struct CenterWindow: @unchecked Sendable {
+    enum Content {
+        case list, banner, unknown
+
+        init(identifier: String?, subrole: String?) {
+            if subrole == "AXNotificationCenterBanner" {
+                self = .banner
+            } else if identifier == "AXNotificationListItems" {
+                self = .list
+            } else {
+                self = .unknown
+            }
+        }
+    }
+
+    enum Reservation {
+        case reserved(CenterWindow)
+        case banner
+    }
+
+    // AX announces the dialog before WindowServer publishes its bounds. Start
+    // identifying the list then, so a normal entry can slide while we move it.
+    struct Candidate: @unchecked Sendable {
+        let window: AXUIElement
+        private var listFrame: CGRect?
+        private var listVerifiedAt: TimeInterval?
+
+        init(_ window: AXUIElement) { self.window = window }
+
+        func prepared() -> Candidate {
+            var result = self
+            AXUIElementSetMessagingTimeout(window, 0.1)
+            if let frame = CenterWindow.inspect(window), CenterWindow.content(of: window) == .list {
+                result.listFrame = frame
+                result.listVerifiedAt = ProcessInfo.processInfo.systemUptime
+            }
+            return result
+        }
+
+        func justVerifiedList(on display: CGRect) -> Bool {
+            guard let listVerifiedAt, listFrame == display else { return false }
+            return ProcessInfo.processInfo.systemUptime - listVerifiedAt < 0.1
+        }
+    }
+
     struct Request: @unchecked Sendable {
         let pid: pid_t
         let display: CGRect
@@ -12,14 +56,18 @@ struct CenterWindow: @unchecked Sendable {
     // Serialize changes, including a cancelled open's rollback, before allowing
     // another request to move the same system window.
     actor Placement {
-        func reserve(_ request: Request) -> CenterWindow? {
+        func reserve(_ request: Request) -> Reservation? {
             guard !Task.isCancelled else { return nil }
             let result = reserveSpace(request)
             if Task.isCancelled {
-                result?.restore()
+                if case let .reserved(center) = result { center.restore() }
                 return nil
             }
             return result
+        }
+
+        func isBanner(_ window: CenterWindow) -> Bool {
+            !Task.isCancelled && content(of: window.element) == .banner
         }
 
         func restore(_ window: CenterWindow) { window.restore() }
@@ -35,15 +83,36 @@ struct CenterWindow: @unchecked Sendable {
         return value
     }
 
-    func slideAnchor() -> AXUIElement? {
+    private static func firstChild(_ item: AXUIElement) -> AXUIElement? {
+        var values: CFArray?
+        guard AXUIElementCopyAttributeValues(item, kAXChildrenAttribute as CFString, 0, 1, &values) == .success else { return nil }
+        return (values as? [AXUIElement])?.first
+    }
+
+    // A banner and the open center can reuse the very same system dialog.
+    // Inspect the scroll area's container, never the notification text.
+    private static func container(in element: AXUIElement) -> AXUIElement? {
         var item = element
-        for index in 0..<5 {
-            var values: CFArray?
-            guard AXUIElementCopyAttributeValues(item, kAXChildrenAttribute as CFString, 0, 1, &values) == .success,
-                  let child = (values as? [AXUIElement])?.first else { return nil }
+        for _ in 0..<3 {
+            guard let child = Self.firstChild(item) else { return nil }
             item = child
-            if index == 2, Self.attribute(item, kAXRoleAttribute) as? String != "AXScrollArea" { return nil }
         }
+        guard Self.attribute(item, kAXRoleAttribute) as? String == "AXScrollArea" else { return nil }
+        return firstChild(item)
+    }
+
+    private static func content(of window: AXUIElement) -> Content {
+        guard let container = container(in: window) else { return .unknown }
+        var values: CFArray?
+        let keys = [kAXIdentifierAttribute, kAXSubroleAttribute] as CFArray
+        guard AXUIElementCopyMultipleAttributeValues(container, keys, [], &values) == .success,
+              let fields = values as? [AnyObject], fields.count == 2 else { return .unknown }
+        return Content(identifier: fields[0] as? String, subrole: fields[1] as? String)
+    }
+
+    func slideAnchor() -> AXUIElement? {
+        guard let container = Self.container(in: element),
+              let item = Self.firstChild(container) else { return nil }
         AXUIElementSetMessagingTimeout(item, 0.04)
         return item
     }
@@ -84,7 +153,7 @@ struct CenterWindow: @unchecked Sendable {
         move(to: shifted)
     }
 
-    static func reserveSpace(_ request: Request) -> CenterWindow? {
+    private static func reserveSpace(_ request: Request) -> Reservation? {
         let display = request.display
         let app = AXUIElementCreateApplication(request.pid)
         AXUIElementSetMessagingTimeout(app, 0.15)
@@ -95,14 +164,19 @@ struct CenterWindow: @unchecked Sendable {
             let center = CenterWindow(element: window, origin: display.origin)
             guard let frame = inspect(window), frame.size == display.size else { continue }
             guard frame.origin == center.origin || frame.origin == center.shifted else { continue }
+            switch content(of: window) {
+            case .banner: return .banner
+            case .unknown: continue
+            case .list: break
+            }
             if request.requireRestingCard {
                 guard let anchor = center.slideAnchor(),
                       let x = horizontalPosition(anchor),
                       abs(x - (display.maxX - Center.panelWidth)) <= 8 else { continue }
             }
-            if frame.origin == center.shifted { return center }
+            if frame.origin == center.shifted { return .reserved(center) }
             if frame.origin == center.origin, !Task.isCancelled, center.shift() {
-                if center.position == center.shifted { return center }
+                if center.position == center.shifted { return .reserved(center) }
                 _ = center.move(to: center.origin)
             }
         }
