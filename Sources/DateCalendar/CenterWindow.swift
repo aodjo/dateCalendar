@@ -34,6 +34,23 @@ struct CenterWindow: @unchecked Sendable {
         return value
     }
 
+    func slideAnchor() -> AXUIElement? {
+        var item = element
+        for index in 0..<5 {
+            var values: CFArray?
+            guard AXUIElementCopyAttributeValues(item, kAXChildrenAttribute as CFString, 0, 1, &values) == .success,
+                  let child = (values as? [AXUIElement])?.first else { return nil }
+            item = child
+            if index == 2, Self.attribute(item, kAXRoleAttribute) as? String != "AXScrollArea" { return nil }
+        }
+        AXUIElementSetMessagingTimeout(item, 0.04)
+        return item
+    }
+
+    static func horizontalPosition(_ element: AXUIElement) -> CGFloat? {
+        point(element)?.x
+    }
+
     private var position: CGPoint? { Self.point(element) }
 
     private static func point(_ element: AXUIElement) -> CGPoint? {

@@ -4,6 +4,7 @@ import SwiftUI
 
 final class PassivePanel: NSPanel {
     let model = Interaction()
+    var slide: CardSlide?
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 }
@@ -65,6 +66,7 @@ final class App: NSObject, NSApplicationDelegate {
 
     private func mouseDown(_ event: NSEvent) {
         guard trusted else { return }
+        let time = event.timestamp
         let mouse: CGPoint
         if let point = event.cgEvent?.location, let primary = NSScreen.screens.first {
             mouse = CGPoint(x: point.x, y: primary.frame.maxY - point.y)
@@ -77,6 +79,7 @@ final class App: NSObject, NSApplicationDelegate {
         }) else { return }
 
         if showing {
+            if card.screen == screen { card.slide?.dismissalRequested(at: time) }
             return
         }
         // Only warm the panel here. A click near the clock is not proof that
@@ -195,6 +198,7 @@ final class App: NSObject, NSApplicationDelegate {
         failures = 0
         announced = nil
         card.model.stop()
+        card.slide?.stop()
         card.orderOut(nil)
         showing = false
         // Once the system window has disappeared, never reposition its successor.
@@ -239,7 +243,7 @@ final class App: NSObject, NSApplicationDelegate {
             presentCard(at: now)
         }
         // macOS can reset its frame during entry. Repair only the frame, without
-        // reattaching the event tap or changing the month.
+        // replaying the slide, reattaching the event tap or changing the month.
         guard opening == nil, !shifted || moved == nil else { return }
         if !shifted { card.level = Self.waitingLevel }
         let recent = now - announcementTime < 0.5 ? announced : nil
@@ -260,8 +264,10 @@ final class App: NSObject, NSApplicationDelegate {
             }
             self.failures = 0
             let initial = self.moved == nil
+            let changed = self.moved.map { !CFEqual($0.element, result.element) } ?? true
             self.dialog = result.element
             self.moved = result
+            if changed { self.card.slide?.follow(result) }
             self.card.level = .statusBar
             if initial { self.card.model.start() }
         }
@@ -272,6 +278,7 @@ final class App: NSObject, NSApplicationDelegate {
             card.model.month = Month(.now)
         }
         card.level = Self.waitingLevel
+        card.slide?.start(detected: time)
         if !card.isVisible { card.orderFrontRegardless() }
         card.alphaValue = 1
         showing = true
@@ -295,10 +302,10 @@ final class App: NSObject, NSApplicationDelegate {
             self?.opening = nil
             self?.collapsed = true
             self?.card.model.stop()
-            self?.removeCard()
+            self?.card.slide?.exit { [weak self] in self?.removeCard() }
         }
         card.model.settings = { [weak self] in self?.showPreferences() }
-        card.contentView = NSHostingView(rootView: Card(model: card.model).frame(width: Center.panelWidth, alignment: .leading))
+        card.slide = CardSlide(panel: card, content: NSHostingView(rootView: Card(model: card.model)))
         return card
     }
 

@@ -37,10 +37,75 @@ import Foundation
     }
 }
 
+@Test func slide() {
+    #expect(Slide.remaining(0) == Slide.travel)
+    #expect(Slide.displacement(x: 1452, restingX: 1368) == 84)
+    #expect(Slide.remaining(0.5) == 0)
+    #expect(Slide.displacement(x: -808, restingX: -938) == 130)
+    #expect(Slide.displacement(x: 0, restingX: 1368) == nil)
+    let frames = (0...60).map { Slide.opening(Double($0) / 120) }
+    #expect(frames.first! <= Center.panelWidth)
+    #expect(frames[3] < Center.panelWidth)
+    #expect(Slide.step(current: 1, target: 8, elapsed: 0.37, delta: 1.0 / 60) <= 1)
+    #expect(Slide.closing(0) == 0)
+    #expect(Slide.closing(0.15) > 100)
+    #expect(frames[12] < 344)
+    #expect(frames[24] < 100)
+    #expect(frames == frames.sorted(by: >))
+    #expect(frames.last == 0)
+}
+
 @Test func permissionLabel() {
     for (major, minor, expected) in [(26, 6, "손쉬운 사용"), (27, 0, "기기 제어 및 데이터 접근"),
                                      (27, 2, "기기 제어 및 데이터 접근"), (27, 3, "손쉬운 사용")] {
         let version = OperatingSystemVersion(majorVersion: major, minorVersion: minor, patchVersion: 1)
         #expect(PermissionLabel.name(for: version) == expected)
+    }
+}
+
+@Test func animationClipsOnlyAtScreenEdge() {
+    let screen = CGRect(x: -2498, y: 1477, width: 1920, height: 1080)
+    let panel = Center.panel(in: screen, visible: screen.insetBy(dx: 50, dy: 30))
+    let moving = CGRect(x: panel.minX + 352, y: panel.minY, width: Center.cardWidth, height: panel.height)
+    #expect(panel.intersection(moving).width == 8)
+    #expect(panel.intersection(moving).maxX == screen.maxX)
+    #expect(panel.minX + Center.cardWidth == screen.maxX - 16)
+}
+
+@Test func delayedPositionDoesNotJumpOrReverseEntry() {
+    for rate in [60.0, 120.0] {
+        var x = Slide.travel
+        for frame in 1...Int(rate / 2) {
+            let elapsed = Double(frame) / rate
+            let sample: CGFloat? = elapsed < 0.08 ? nil : (elapsed < 0.13 ? 80 : 0)
+            let next = Slide.step(current: x, target: sample, elapsed: elapsed, delta: 1 / rate)
+            #expect(next <= x)
+            #expect(x - next <= 3200 / rate + 0.001)
+            x = next
+        }
+        #expect(x == 0)
+        let outward = Slide.step(current: x, target: 100, elapsed: 1, delta: 1 / rate)
+        #expect(outward > 0)
+        #expect(Slide.step(current: outward, target: 0, elapsed: 1.1, delta: 1 / rate) == 0)
+    }
+}
+
+@Test func closingMidEntryCannotResumeTheOldSlide() {
+    for initial in [0.0, 35, 150, 310, 360] {
+        var close = SlideDismissal()
+        close.press(at: 1)
+        var position: CGFloat = initial
+        for frame in 0...55 {
+            let time = 1.08 + Double(frame) / 120
+            if frame == 16 { close.press(at: time) }
+            let goal = close.offset(at: time, current: position, sample: 0, sampledAt: 1.02)
+            #expect(goal != nil)
+            let next = Slide.step(current: position, target: goal, elapsed: 1, delta: 1.0 / 120)
+            #expect(next >= position)
+            position = next
+        }
+        #expect(position >= Center.panelWidth)
+        #expect(close.offset(at: 1.7, current: position, sample: 0, sampledAt: 1.65) == nil)
+        #expect(close.pressed == nil)
     }
 }
