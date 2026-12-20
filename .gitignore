@@ -1,1 +1,5 @@
 .build/
+
+# Local signing material
+*.p12
+*.p8
