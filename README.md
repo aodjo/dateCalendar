@@ -70,17 +70,19 @@ macOS 27.2.1에서 확인했습니다. macOS가 알림 센터 창의 종류나 �
 | `P12_PASSWORD` | .p12 내보내기에 사용한 암호 |
 | `APPLE_ID` | 해당 개발자 팀에서 공증에 사용할 Apple 계정 이메일 |
 | `APPLE_APP_PASSWORD` | 이 배포를 위해 별도로 발급한 [Apple 앱 암호](https://support.apple.com/ko-kr/102654) |
-| `HOMEBREW_TAP_TOKEN` | [Fine-grained token](https://github.com/settings/personal-access-tokens/new)에서 `aodjo/homebrew-tap`만 선택하고 Contents에 Read and write를 부여한 토큰 |
+| `HOMEBREW_TAP_DEPLOY_KEY` | `aodjo/homebrew-tap`에만 쓰기 권한을 부여한 전용 SSH 배포 키의 개인 키 |
 
-GitHub CLI를 사용하면 값을 대화창이나 셸 명령 기록에 남기지 않고 등록할 수 있습니다. 아래 예시는 .p12 파일을 저장소 밖에 보관한 경우입니다. 나머지 네 값은 각 명령의 입력 프롬프트에 입력하세요.
+GitHub CLI를 사용하면 값을 대화창이나 셸 명령 기록에 남기지 않고 등록할 수 있습니다. 아래 예시는 .p12 파일을 저장소 밖에 보관한 경우입니다. 세 가지 계정 및 암호 값은 명령의 입력 프롬프트에 입력하세요.
 
 ```sh
 base64 -i "$HOME/DeveloperID.p12" | gh secret set DEVELOPER_ID_P12 -R aodjo/dateCalendar --env production
 gh secret set P12_PASSWORD -R aodjo/dateCalendar --env production
 gh secret set APPLE_ID -R aodjo/dateCalendar --env production
 gh secret set APPLE_APP_PASSWORD -R aodjo/dateCalendar --env production
-gh secret set HOMEBREW_TAP_TOKEN -R aodjo/dateCalendar --env production
+gh secret set HOMEBREW_TAP_DEPLOY_KEY -R aodjo/dateCalendar --env production < "$HOME/datecalendar-tap-key"
 ```
+
+탭의 [Deploy keys](https://github.com/aodjo/homebrew-tap/settings/keys)에 같은 키 쌍의 공개 키가 쓰기 가능으로 등록되어 있어야 합니다. 배포 키를 교체할 때는 새 키로 푸시 권한을 확인한 뒤 이전 키를 삭제하세요. [GitHub 배포 키 안내](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
 
 Base64는 인코딩일 뿐입니다. 파일과 인코딩한 값은 모두 개인 키로 취급하세요. Apple 계정 로그인 암호를 입력하지 마세요. 서명 러너는 빌드와 분리되며 임시 키체인을 삭제합니다. 배포 워크플로 자체는 시크릿을 사용할 수 있으므로 병합 전 변경 사항을 검토하세요. [GitHub Actions 보안 지침](https://docs.github.com/en/actions/reference/security/secure-use)
 
