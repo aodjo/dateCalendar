@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 
 // Render the app bundle icon at each native size, including the small drag preview.

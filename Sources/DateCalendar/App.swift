@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 import ServiceManagement
 import SwiftUI
@@ -400,6 +401,8 @@ final class App: NSObject, NSApplicationDelegate {
 struct Preferences: View {
     let guide: AccessSetupController
     @ObservedObject var updates: UpdateController
+    private let sourceURL = (Bundle.main.object(forInfoDictionaryKey: "DateCalendarSourceURL") as? String)
+        .flatMap(URL.init(string:)) ?? URL(string: "https://github.com/aodjo/dateCalendar")!
     private let permissionName = PermissionLabel.name(for: ProcessInfo.processInfo.operatingSystemVersion)
     @State private var status = SMAppService.mainApp.status
     @State private var error: String?
@@ -446,7 +449,16 @@ struct Preferences: View {
             if let message = updates.message {
                 Text(message).font(.callout).foregroundStyle(.secondary)
             }
-            Button("DateCalendar 종료") { NSApp.terminate(nil) }
+            HStack {
+                Button("DateCalendar 종료") { NSApp.terminate(nil) }
+                Spacer()
+                if let license = Bundle.main.url(forResource: "LICENSE", withExtension: "txt") {
+                    Button("GPL 3.0") { NSWorkspace.shared.open(license) }
+                        .buttonStyle(.link)
+                        .help("GNU GPL 버전 3 라이선스 전문 열기")
+                }
+                Link("소스 코드", destination: sourceURL)
+            }
         }
         .lineLimit(nil)
         .frame(width: 310, alignment: .leading)

@@ -1,4 +1,5 @@
 #!/bin/bash
+# SPDX-License-Identifier: GPL-3.0-only
 set -eu
 cd "$(dirname "$0")"
 # Persist the selected public signing identity outside the build directory.
@@ -46,6 +47,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" .build/AppIcon.iconset
 swift Tools/AppIcon.swift .build/AppIcon.iconset
 iconutil -c icns .build/AppIcon.iconset -o "$app/Contents/Resources/AppIcon.icns"
 cp "$(swift build "${build_args[@]}" --show-bin-path)/DateCalendar" "$app/Contents/MacOS/"
+cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 cat >"$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
@@ -56,11 +58,15 @@ cat >"$app/Contents/Info.plist" <<PLIST
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$build_number</string>
+<key>NSHumanReadableCopyright</key><string>Copyright © 2026 aodjo</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
 <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict></plist>
 PLIST
+if [[ "${ARCHIVE_ONLY:-0}" == 1 || "${DISTRIBUTION:-0}" == 1 ]]; then
+    plutil -insert DateCalendarSourceURL -string "https://github.com/aodjo/dateCalendar/tree/v$version" "$app/Contents/Info.plist"
+fi
 codesign "${sign_args[@]}" --sign "$identity" "$app"
 codesign --verify --strict "$app"
 if [[ "${DISTRIBUTION:-0}" != 1 && "${ARCHIVE_ONLY:-0}" != 1 ]]; then

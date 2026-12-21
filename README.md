@@ -1,5 +1,7 @@
 # DateCalendar
 
+[GNU GPL 3.0 전용 (GPL-3.0-only)](LICENSE)
+
 macOS 26 이상에서 메뉴 막대 시계로 알림 센터를 열면 한국어 월간 달력이 맨 위에 나타납니다. 시스템 알림 센터 창을 312pt 아래로 이동해 첫 알림과 달력이 겹치지 않게 합니다. 알림 텍스트나 캘린더 일정을 읽지 않습니다.
 
 ## Homebrew로 설치
@@ -55,6 +57,14 @@ open "$HOME/Applications/DateCalendar.app"
 - 톱니바퀴 또는 실행 중인 앱을 다시 열어 로그인 시 자동 실행을 설정하거나 앱을 종료합니다.
 
 macOS 27.2.1에서 확인했습니다. macOS가 알림 센터 창의 종류나 위치 변경 지원을 바꾸면 동작하지 않을 수 있습니다. 앱은 위치 이동이 확인된 뒤에만 달력을 표시합니다.
+
+## 라이선스
+
+Copyright © 2026 aodjo
+
+DateCalendar는 [GNU General Public License 버전 3](LICENSE)으로 배포합니다. 이 라이선스는 버전 3에 한정됩니다(`SPDX-License-Identifier: GPL-3.0-only`). 라이선스 조건에 따라 프로그램을 수정하고 재배포할 수 있습니다. 관련 법률이 허용하는 범위에서 어떠한 보증도 제공하지 않습니다.
+
+앱 설정에서 라이선스 전문과 소스 코드를 열 수 있습니다. [GitHub 릴리스](https://github.com/aodjo/dateCalendar/releases)에서 설치한 버전을 선택하고 **Source code (zip)**을 내려받으면 해당 버전의 소스와 빌드 스크립트를 받을 수 있습니다.
 
 ## GitHub Actions 배포
 

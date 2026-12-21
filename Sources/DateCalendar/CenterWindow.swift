@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-only
 import AppKit
 
 // The AX references are immutable handles. AppKit windows stay on the main actor.
