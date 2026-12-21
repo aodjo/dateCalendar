@@ -29,8 +29,7 @@ struct Month {
 }
 
 enum Center {
-    // Notification Center uses a display-sized transparent window. Banners and
-    // desktop widgets share its process, but do not match this geometry.
+    // This filters desktop widgets only. Banners share the center's geometry.
     static func matches(_ rect: CGRect, layer: Int, display: CGRect) -> Bool {
         (20...25).contains(layer) &&
         abs(rect.minX - display.minX) <= 1 && abs(rect.minY - display.minY) <= 1 &&

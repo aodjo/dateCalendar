@@ -15,6 +15,19 @@ open /Applications/DateCalendar.app
 
 직접 설치하려면 [최신 릴리스](https://github.com/aodjo/dateCalendar/releases/latest)에서 `DateCalendar-macOS.zip`을 내려받아 압축을 풀고 앱을 응용 프로그램 폴더로 옮기세요.
 
+## 업데이트
+
+앱을 실행할 때와 실행 중 12시간마다 GitHub에서 최신 정식 릴리스를 확인합니다. 설치된 버전보다 새 버전이 있고 macOS용 ZIP이 올라오면 변경 내용을 팝업으로 보여줍니다. 같은 버전은 24시간 동안 자동으로 다시 알리지 않습니다. 설정에서 **업데이트 확인**을 누르면 언제든 다시 확인할 수 있습니다.
+
+업데이트는 직접 설치합니다. Homebrew를 사용한다면 DateCalendar를 종료하고 다음 명령을 실행하세요.
+
+```sh
+brew upgrade --cask aodjo/tap/datecalendar
+open /Applications/DateCalendar.app
+```
+
+직접 설치했다면 팝업에서 **GitHub 릴리스 열기**를 누르고 새 ZIP을 받아 앱을 교체하세요.
+
 ## 소스에서 빌드
 
 ```sh
@@ -42,3 +55,38 @@ open "$HOME/Applications/DateCalendar.app"
 - 톱니바퀴 또는 실행 중인 앱을 다시 열어 로그인 시 자동 실행을 설정하거나 앱을 종료합니다.
 
 macOS 27.2.1에서 확인했습니다. macOS가 알림 센터 창의 종류나 위치 변경 지원을 바꾸면 동작하지 않을 수 있습니다. 앱은 위치 이동이 확인된 뒤에만 달력을 표시합니다.
+
+## GitHub Actions 배포
+
+[`DateCalendar` 워크플로](.github/workflows/release.yml)는 `develop` 푸시와 PR에서 테스트 및 Apple Silicon·Intel 유니버설 빌드만 수행합니다. PR 병합을 포함해 `main`에 새 커밋이 올라오면 GitHub 호스팅 macOS 러너가 배포합니다. 개발용 Mac은 꺼져 있어도 됩니다.
+
+### 최초 설정
+
+저장소 Settings → Environments → [production](https://github.com/aodjo/dateCalendar/settings/environments/31522296483/edit)에서 허용된 배포 브랜치가 `main` 하나인지 확인하세요. 아래 값은 모두 이 환경의 **Environment secrets**에 등록합니다.
+
+| 이름 | 등록할 값 |
+| --- | --- |
+| `DEVELOPER_ID_P12` | 키체인 접근에서 배포용 Developer ID Application 인증서와 개인 키를 암호로 보호해 내보낸 .p12 파일의 Base64 값 |
+| `P12_PASSWORD` | .p12 내보내기에 사용한 암호 |
+| `APPLE_ID` | 해당 개발자 팀에서 공증에 사용할 Apple 계정 이메일 |
+| `APPLE_APP_PASSWORD` | 이 배포를 위해 별도로 발급한 [Apple 앱 암호](https://support.apple.com/ko-kr/102654) |
+| `HOMEBREW_TAP_TOKEN` | [Fine-grained token](https://github.com/settings/personal-access-tokens/new)에서 `aodjo/homebrew-tap`만 선택하고 Contents에 Read and write를 부여한 토큰 |
+
+GitHub CLI를 사용하면 값을 대화창이나 셸 명령 기록에 남기지 않고 등록할 수 있습니다. 아래 예시는 .p12 파일을 저장소 밖에 보관한 경우입니다. 나머지 네 값은 각 명령의 입력 프롬프트에 입력하세요.
+
+```sh
+base64 -i "$HOME/DeveloperID.p12" | gh secret set DEVELOPER_ID_P12 -R aodjo/dateCalendar --env production
+gh secret set P12_PASSWORD -R aodjo/dateCalendar --env production
+gh secret set APPLE_ID -R aodjo/dateCalendar --env production
+gh secret set APPLE_APP_PASSWORD -R aodjo/dateCalendar --env production
+gh secret set HOMEBREW_TAP_TOKEN -R aodjo/dateCalendar --env production
+```
+
+Base64는 인코딩일 뿐입니다. 파일과 인코딩한 값은 모두 개인 키로 취급하세요. Apple 계정 로그인 암호를 입력하지 마세요. 서명 러너는 빌드와 분리되며 임시 키체인을 삭제합니다. 배포 워크플로 자체는 시크릿을 사용할 수 있으므로 병합 전 변경 사항을 검토하세요. [GitHub Actions 보안 지침](https://docs.github.com/en/actions/reference/security/secure-use)
+
+### 버전과 재시도
+
+- [버전 계산 스크립트](Tools/release-version.sh)가 현재 이력의 가장 높은 정식 태그에서 패치 번호를 하나 올립니다. 예를 들어 `v1.0.0` 다음은 `v1.0.1`입니다. 앱의 빌드 번호는 커밋 수입니다.
+- Developer ID 서명, Apple 공증, 공증 티켓 첨부와 Gatekeeper 확인을 통과한 뒤 해당 커밋에 GitHub 릴리스와 `DateCalendar-macOS.zip`을 게시합니다. 직전 태그 이후의 커밋 제목이 앱의 업데이트 안내에 표시됩니다.
+- GitHub가 기록한 ZIP의 SHA-256을 확인한 뒤 `aodjo/homebrew-tap`의 `Casks/datecalendar.rb`에서 버전과 체크섬을 갱신합니다.
+- 배포가 실패하면 [Actions](https://github.com/aodjo/dateCalendar/actions)에서 원인을 해결한 뒤 최신 `main` 실행을 다시 실행하세요. 이미 같은 커밋의 릴리스가 게시됐다면 기존 파일을 유지한 채 탭 갱신을 재시도합니다. 오래된 커밋으로 되돌리거나 같은 버전의 체크섬을 덮어쓰지 않습니다.
