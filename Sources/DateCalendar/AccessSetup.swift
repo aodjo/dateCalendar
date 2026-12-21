@@ -97,7 +97,7 @@ final class AccessSetupController {
         let now = ProcessInfo.processInfo.systemUptime
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier == "com.apple.systempreferences" else {
-            if session.hasEnteredSettings || now - session.started > 5 { stopTracking() }
+            if session.hasEnteredSettings || now > session.started + 5 { stopTracking() }
             return
         }
         session.hasEnteredSettings = true
@@ -109,7 +109,7 @@ final class AccessSetupController {
               let id = window[kCGWindowNumber as String] as? CGWindowID,
               let bounds = window[kCGWindowBounds as String] as? NSDictionary,
               let rect = CGRect(dictionaryRepresentation: bounds), rect.width >= AccessStrip.size.width else {
-            if session.windowID != nil || now - session.started > 5 { stopTracking() }
+            if session.windowID != nil || now > session.started + 5 { stopTracking() }
             return
         }
         var title = window[kCGWindowName as String] as? String
@@ -144,24 +144,28 @@ final class AccessSetupController {
 struct AccessSession {
     enum Decision { case wait, show, end }
 
-    let started = ProcessInfo.processInfo.systemUptime
+    let started: TimeInterval
     var hasEnteredSettings = false
     private(set) var windowID: CGWindowID?
     private var firstWindowTime: TimeInterval?
     private var verified = false
     private var sawDifferentPane = false
 
+    init(started: TimeInterval = ProcessInfo.processInfo.systemUptime) {
+        self.started = started
+    }
+
     mutating func update(id: CGWindowID, title: String?, now: TimeInterval) -> Decision {
         if let windowID, windowID != id { return .end }
-        if windowID == nil && now - started > 5 { return .end }
+        if windowID == nil && now > started + 5 { return .end }
         if firstWindowTime == nil { firstWindowTime = now }
         let name = title?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         switch name {
         case "기기 제어 및 데이터 접근", "손쉬운 사용", "Accessibility", "Device Control & Data Access", "Device Control and Data Access":
             verified = true
         case "":
-            if verified || now - started >= 30 { return .end }
-            guard !sawDifferentPane, now - (firstWindowTime ?? now) >= 0.65 else { return .wait }
+            if verified || now >= started + 30 { return .end }
+            guard !sawDifferentPane, now >= (firstWindowTime ?? now) + 0.65 else { return .wait }
         default:
             sawDifferentPane = true
             return windowID == nil ? .wait : .end

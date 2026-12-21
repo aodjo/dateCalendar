@@ -74,12 +74,9 @@ jobs:
       VERSION: ${{ needs.build.outputs.version }}
       TAGGED: ${{ needs.build.outputs.tagged }}
     steps:
-      - name: Check release configuration and main revision
+      - name: Check main revision and existing release
         env:
           GH_TOKEN: ${{ github.token }}
-          CAN_SIGN: ${{ secrets.DEVELOPER_ID_P12 != '' && secrets.P12_PASSWORD != '' }}
-          CAN_NOTARIZE: ${{ secrets.APPLE_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
-          CAN_UPDATE_TAP: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
         run: |
           set -euo pipefail
           test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
@@ -87,13 +84,26 @@ jobs:
           # If the release succeeded but updating the tap failed, reuse its asset.
           if gh release view "v$VERSION" --json tagName >/dev/null 2>&1; then
             test "$(gh api "repos/$GH_REPO/commits/v$VERSION" --jq .sha)" = "$GITHUB_SHA"
-            TAGGED=true
             echo "TAGGED=true" >> "$GITHUB_ENV"
           fi
-          if [[ "$CAN_UPDATE_TAP" != true || ( "$TAGGED" != true && ( "$CAN_SIGN" != true || "$CAN_NOTARIZE" != true ) ) ]]; then
-            echo "::error::Missing production secrets. See README.md." >&2
-            exit 1
-          fi
+
+      - name: Verify Homebrew deploy key
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${TAP_DEPLOY_KEY:?Missing production secret HOMEBREW_TAP_DEPLOY_KEY}"
+          key="$RUNNER_TEMP/tap-key"
+          hosts="$RUNNER_TEMP/tap-hosts"
+          trap 'unlink "$key"' EXIT
+          printf '%s\n' "$TAP_DEPLOY_KEY" > "$key"
+          unset TAP_DEPLOY_KEY
+          # Pin GitHub's published Ed25519 host key.
+          echo 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' > "$hosts"
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i '$key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$hosts'"
+          git clone --quiet --depth 1 --branch main git@github.com:aodjo/homebrew-tap.git "$RUNNER_TEMP/tap"
+          git -C "$RUNNER_TEMP/tap" push --dry-run origin HEAD:main
 
       # No checkout or execution of repository build scripts on the signing runner.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -109,6 +119,8 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          : "${DEVELOPER_ID_P12:?Missing production secret DEVELOPER_ID_P12}"
+          : "${P12_PASSWORD:?Missing production secret P12_PASSWORD}"
           ditto -x -k archive.zip .
           app=DateCalendar.app
           test "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = local.datecalendar.app
@@ -138,6 +150,8 @@ jobs:
           APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           set -euo pipefail
+          : "${APPLE_ID:?Missing production secret APPLE_ID}"
+          : "${APP_PASSWORD:?Missing production secret APPLE_APP_PASSWORD}"
           team=$(codesign -dv --verbose=4 DateCalendar.app 2>&1 | sed -n 's/^TeamIdentifier=//p')
           test -n "$team"
           xcrun notarytool submit submission.zip --apple-id "$APPLE_ID" --password "$APP_PASSWORD" \
@@ -172,17 +186,24 @@ jobs:
 
       - name: Update DateCalendar in the Homebrew tap
         env:
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
         run: |
           set -euo pipefail
-          endpoint=repos/aodjo/homebrew-tap/contents/Casks/datecalendar.rb
-          gh api "$endpoint?ref=main" > cask.json
+          umask 077
+          cd "$RUNNER_TEMP/tap"
+          key="$RUNNER_TEMP/tap-key"
+          hosts="$RUNNER_TEMP/tap-hosts"
+          trap 'unlink "$key"' EXIT
+          printf '%s\n' "$TAP_DEPLOY_KEY" > "$key"
+          unset TAP_DEPLOY_KEY
+          export GIT_SSH_COMMAND="ssh -F /dev/null -i '$key' -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile='$hosts'"
+          git pull --ff-only origin main
           python3 - <<'PY'
-          import base64, json, os, re
+          import os, re
           from pathlib import Path
 
-          source = json.loads(Path("cask.json").read_text())
-          before = base64.b64decode(source["content"]).decode()
+          cask = Path("Casks/datecalendar.rb")
+          before = cask.read_text()
           version = os.environ["VERSION"]
           digest = os.environ["SHA256"]
           old, = re.findall(r'^  version "(\d+\.\d+\.\d+)"$', before, re.M)
@@ -194,12 +215,11 @@ jobs:
           after = before.replace(f'  version "{old}"', f'  version "{version}"')
           after = after.replace(f'  sha256 "{checksum}"', f'  sha256 "{digest}"')
           if after != before:
-              Path("update.json").write_text(json.dumps({
-                  "message": f"datecalendar {version}", "branch": "main", "sha": source["sha"],
-                  "content": base64.b64encode(after.encode()).decode(),
-              }))
+              cask.write_text(after)
           PY
-          if [[ -f update.json ]]; then
-            gh api -X PUT "$endpoint" --input update.json --jq .commit.html_url
+          if ! git diff --quiet -- Casks/datecalendar.rb; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit -m "datecalendar $VERSION" -- Casks/datecalendar.rb
+            git push origin HEAD:main
           fi
           echo "Published DateCalendar $VERSION ($SHA256)" >> "$GITHUB_STEP_SUMMARY"

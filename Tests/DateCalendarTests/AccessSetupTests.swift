@@ -50,15 +50,18 @@ extension AccessSetupTests {
     }
 
     func testRedactedSetup() {
-        var session = AccessSession()
+        // (2.001 + 30) - 2.001 rounds below 30 on a newly booted runner.
+        var session = AccessSession(started: 2.001)
         let now = session.started
         XCTAssertEqual(session.update(id: 5, title: nil, now: now), .wait)
         XCTAssertEqual(session.update(id: 5, title: "", now: now + 1), .show)
         var changed = session
         XCTAssertEqual(changed.update(id: 5, title: "카메라", now: now + 2), .end)
+        XCTAssertEqual(session.update(id: 5, title: nil, now: (now + 30).nextDown), .show)
         XCTAssertEqual(session.update(id: 5, title: nil, now: now + 30), .end)
         var stale = AccessSession()
-        XCTAssertEqual(stale.update(id: 1, title: nil, now: now + 6), .end)
+        let deadline = stale.started + 6
+        XCTAssertEqual(stale.update(id: 1, title: nil, now: deadline), .end)
     }
 }
 
